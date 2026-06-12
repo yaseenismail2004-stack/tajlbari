@@ -10,6 +10,9 @@
   "engines": {
     "node": ">=18.0.0"
   },
+  "dependencies": {
+    "express": "^4.18.2"
+  },
   "keywords": ["restaurant", "menu", "ar", "food", "qr-code", "ai"],
   "author": "Tajlbari Team",
   "license": "MIT"

@@ -1,7 +1,9 @@
-const http = require('http');
+const express = require('express');
 const fs = require('fs');
 const path = require('path');
-const url = require('url');
+
+const app = express();
+app.use(express.json());
 
 // In-memory database
 const DB = {
@@ -87,7 +89,7 @@ function seed() {
     const tid = uuid();
     DB.tables[tid] = {
       id: tid, tableNumber: String(i),
-      qrCodeUrl: `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=http://localhost:8080/menu/${restId}?table=${tid}`,
+      qrCodeUrl: `https://api.qrserver.com/v1/create-qr-code/?size=400x400&data=https://tajlbari.onrender.com/menu/${restId}?table=${tid}`,
       isActive: true, restaurantId: restId,
     };
   }
@@ -121,276 +123,202 @@ function getRestaurant(rid) {
   };
 }
 
-function serveStaticFile(filePath, res) {
-  const ext = path.extname(filePath).toLowerCase();
-  const mimeTypes = {
-    '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-    '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg',
-    '.gif': 'image/gif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
-    '.woff': 'font/woff', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
-  };
-  const contentType = mimeTypes[ext] || 'application/octet-stream';
-
-  fs.readFile(filePath, (err, content) => {
-    if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain' });
-      res.end('Not found');
-      return;
-    }
-    res.writeHead(200, { 'Content-Type': contentType, 'Access-Control-Allow-Origin': '*' });
-    res.end(content);
-  });
-}
-
-const server = http.createServer((req, res) => {
-  const parsedUrl = url.parse(req.url, true);
-  const pathname = parsedUrl.pathname;
-
-  // CORS
+// CORS
+app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  next();
+});
 
-  if (req.method === 'OPTIONS') {
-    res.writeHead(200);
-    res.end();
-    return;
+app.options('*', (req, res) => res.sendStatus(200));
+
+// Health
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Auth
+app.post('/api/v1/auth/register', (req, res) => {
+  const data = req.body;
+  const uid = uuid();
+  DB.users[uid] = { id: uid, email: data.email, name: data.name, role: data.role || 'RESTAURANT_OWNER' };
+  const token = uuid();
+  DB.tokens[token] = uid;
+  res.json({ token, user: DB.users[uid] });
+});
+
+app.post('/api/v1/auth/login', (req, res) => {
+  const data = req.body;
+  const user = Object.values(DB.users).find(u => u.email === data.email);
+  if (user) {
+    const token = uuid();
+    DB.tokens[token] = user.id;
+    res.json({ token, user });
+  } else {
+    res.status(401).json({ error: 'Invalid credentials' });
   }
+});
 
-  // API routes
-  if (pathname === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ status: 'ok', timestamp: new Date().toISOString() }));
-    return;
+app.get('/api/v1/auth/me', (req, res) => {
+  const token = (req.headers.authorization || '').replace('Bearer ', '');
+  const uid = DB.tokens[token];
+  const user = DB.users[uid];
+  if (user) {
+    res.json({ ...user, restaurant: getRestaurant(REST_ID) });
+  } else {
+    res.status(401).json({ error: 'No token' });
   }
+});
 
-  if (pathname === '/api/v1/auth/register' && req.method === 'POST') {
-    let body = '';
-    req.on('data', chunk => body += chunk);
-    req.on('end', () => {
-      const data = JSON.parse(body || '{}');
-      const uid = uuid();
-      DB.users[uid] = { id: uid, email: data.email, name: data.name, role: data.role || 'RESTAURANT_OWNER' };
-      const token = uuid();
-      DB.tokens[token] = uid;
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ token, user: DB.users[uid] }));
-    });
-    return;
-  }
+// Restaurants
+app.get('/api/v1/restaurants', (req, res) => {
+  res.json([getRestaurant(REST_ID)]);
+});
 
-  if (pathname === '/api/v1/auth/login' && req.method === 'POST') {
-    let body = '';
-    req.on('data', chunk => body += chunk);
-    req.on('end', () => {
-      const data = JSON.parse(body || '{}');
-      const user = Object.values(DB.users).find(u => u.email === data.email);
-      if (user) {
-        const token = uuid();
-        DB.tokens[token] = user.id;
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ token, user }));
-      } else {
-        res.writeHead(401, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Invalid credentials' }));
-      }
-    });
-    return;
-  }
+app.get('/api/v1/restaurants/:id', (req, res) => {
+  const r = getRestaurant(req.params.id);
+  res.status(r ? 200 : 404).json(r || { error: 'Not found' });
+});
 
-  if (pathname === '/api/v1/auth/me' && req.method === 'GET') {
-    const token = (req.headers.authorization || '').replace('Bearer ', '');
-    const uid = DB.tokens[token];
-    const user = DB.users[uid];
-    if (user) {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ...user, restaurant: getRestaurant(REST_ID) }));
-    } else {
-      res.writeHead(401, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'No token' }));
+// Dishes
+app.get('/api/v1/dishes/restaurant/:id', (req, res) => {
+  res.json(getDishesByRestaurant(req.params.id));
+});
+
+app.get('/api/v1/dishes/:id', (req, res) => {
+  const d = DB.dishes[req.params.id];
+  res.status(d ? 200 : 404).json(d || { error: 'Not found' });
+});
+
+// Categories
+app.get('/api/v1/categories/restaurant/:id', (req, res) => {
+  res.json(getCategoriesByRestaurant(req.params.id));
+});
+
+// Tables
+app.get('/api/v1/tables/restaurant/:id', (req, res) => {
+  res.json(Object.values(DB.tables).filter(t => t.restaurantId === req.params.id));
+});
+
+// Orders
+app.post('/api/v1/orders', (req, res) => {
+  const data = req.body;
+  const oid = uuid();
+  const items = data.items || [];
+  let total = 0;
+  const orderItems = [];
+  items.forEach(item => {
+    const d = DB.dishes[item.dishId];
+    if (d) {
+      total += d.price * (item.quantity || 1);
+      orderItems.push({ dish: d, quantity: item.quantity || 1, price: d.price, notes: item.notes });
     }
-    return;
-  }
+  });
+  const tid = data.tableId;
+  const table = DB.tables[tid] || { tableNumber: '?' };
+  DB.orders[oid] = {
+    id: oid, status: 'PENDING', totalAmount: total, notes: data.notes,
+    tableId: tid, restaurantId: data.restaurantId, table, items: orderItems, createdAt: Date.now(),
+  };
+  res.json(DB.orders[oid]);
+});
 
-  if (pathname === '/api/v1/restaurants' && req.method === 'GET') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify([getRestaurant(REST_ID)]));
-    return;
-  }
+app.get('/api/v1/orders/:id', (req, res) => {
+  const o = DB.orders[req.params.id];
+  res.status(o ? 200 : 404).json(o || { error: 'Not found' });
+});
 
-  if (pathname.startsWith('/api/v1/restaurants/') && req.method === 'GET') {
-    const rid = pathname.split('/').pop();
-    const r = getRestaurant(rid);
-    res.writeHead(r ? 200 : 404, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(r || { error: 'Not found' }));
-    return;
-  }
+app.get('/api/v1/orders/restaurant/:id', (req, res) => {
+  res.json(Object.values(DB.orders).filter(o => o.restaurantId === req.params.id));
+});
 
-  if (pathname.startsWith('/api/v1/dishes/restaurant/') && req.method === 'GET') {
-    const rid = pathname.split('/').pop();
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(getDishesByRestaurant(rid)));
-    return;
+app.patch('/api/v1/orders/:id/status', (req, res) => {
+  const o = DB.orders[req.params.id];
+  if (o) {
+    o.status = req.body.status || o.status;
+    res.json(o);
+  } else {
+    res.status(404).json({ error: 'Not found' });
   }
+});
 
-  if (pathname.startsWith('/api/v1/dishes/') && req.method === 'GET') {
-    const did = pathname.split('/').pop();
-    const d = DB.dishes[did];
-    res.writeHead(d ? 200 : 404, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(d || { error: 'Not found' }));
-    return;
-  }
+// Static files
+app.get('/', (req, res) => {
+  res.sendFile(path.join(__dirname, 'apps', 'landing-page', 'index.html'));
+});
 
-  if (pathname.startsWith('/api/v1/categories/restaurant/') && req.method === 'GET') {
-    const rid = pathname.split('/').pop();
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(getCategoriesByRestaurant(rid)));
-    return;
-  }
+app.get('/menu/:id', (req, res) => {
+  res.sendFile(path.join(__dirname, 'apps', 'customer-menu', 'demo.html'));
+});
 
-  if (pathname.startsWith('/api/v1/tables/restaurant/') && req.method === 'GET') {
-    const rid = pathname.split('/').pop();
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(Object.values(DB.tables).filter(t => t.restaurantId === rid)));
-    return;
-  }
+app.get('/dish/:id', (req, res) => {
+  res.sendFile(path.join(__dirname, 'apps', 'customer-menu', 'demo.html'));
+});
 
-  if (pathname === '/api/v1/orders' && req.method === 'POST') {
-    let body = '';
-    req.on('data', chunk => body += chunk);
-    req.on('end', () => {
-      const data = JSON.parse(body || '{}');
-      const oid = uuid();
-      const items = data.items || [];
-      let total = 0;
-      const orderItems = [];
-      items.forEach(item => {
-        const d = DB.dishes[item.dishId];
-        if (d) {
-          total += d.price * (item.quantity || 1);
-          orderItems.push({ dish: d, quantity: item.quantity || 1, price: d.price, notes: item.notes });
-        }
-      });
-      const tid = data.tableId;
-      const table = DB.tables[tid] || { tableNumber: '?' };
-      DB.orders[oid] = {
-        id: oid, status: 'PENDING', totalAmount: total, notes: data.notes,
-        tableId: tid, restaurantId: data.restaurantId, table, items: orderItems, createdAt: Date.now(),
-      };
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify(DB.orders[oid]));
-    });
-    return;
-  }
+app.get('/ar/:id', (req, res) => {
+  res.sendFile(path.join(__dirname, 'apps', 'customer-menu', 'index.html'));
+});
 
-  if (pathname.startsWith('/api/v1/orders/') && req.method === 'GET') {
-    const oid = pathname.split('/').pop();
-    const o = DB.orders[oid];
-    res.writeHead(o ? 200 : 404, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(o || { error: 'Not found' }));
-    return;
-  }
+app.get('/cart', (req, res) => {
+  res.sendFile(path.join(__dirname, 'apps', 'customer-menu', 'demo.html'));
+});
 
-  if (pathname.startsWith('/api/v1/orders/restaurant/') && req.method === 'GET') {
-    const rid = pathname.split('/').pop();
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify(Object.values(DB.orders).filter(o => o.restaurantId === rid)));
-    return;
-  }
+app.get('/order-status/:id', (req, res) => {
+  res.sendFile(path.join(__dirname, 'apps', 'customer-menu', 'demo.html'));
+});
 
-  if (pathname.includes('/orders/') && pathname.includes('/status') && req.method === 'PATCH') {
-    const parts = pathname.split('/');
-    const oid = parts[parts.indexOf('orders') + 1];
-    let body = '';
-    req.on('data', chunk => body += chunk);
-    req.on('end', () => {
-      const data = JSON.parse(body || '{}');
-      const o = DB.orders[oid];
-      if (o) {
-        o.status = data.status || o.status;
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(o));
-      } else {
-        res.writeHead(404, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Not found' }));
-      }
-    });
-    return;
-  }
+app.get('/login', (req, res) => {
+  res.sendFile(path.join(__dirname, 'apps', 'admin-dashboard', 'demo.html'));
+});
 
-  // Static files for frontend
-  if (pathname === '/' || pathname === '/index.html') {
-    serveStaticFile(path.join(__dirname, 'apps', 'landing-page', 'index.html'), res);
-    return;
-  }
+app.get('/dashboard', (req, res) => {
+  res.sendFile(path.join(__dirname, 'apps', 'admin-dashboard', 'demo.html'));
+});
 
-  if (pathname.startsWith('/menu/')) {
-    serveStaticFile(path.join(__dirname, 'apps', 'customer-menu', 'demo.html'), res);
-    return;
-  }
+app.get('/dishes', (req, res) => {
+  res.sendFile(path.join(__dirname, 'apps', 'admin-dashboard', 'demo.html'));
+});
 
-  if (pathname.startsWith('/dish/')) {
-    serveStaticFile(path.join(__dirname, 'apps', 'customer-menu', 'demo.html'), res);
-    return;
-  }
+app.get('/categories', (req, res) => {
+  res.sendFile(path.join(__dirname, 'apps', 'admin-dashboard', 'demo.html'));
+});
 
-  if (pathname.startsWith('/ar/')) {
-    serveStaticFile(path.join(__dirname, 'apps', 'customer-menu', 'index.html'), res);
-    return;
-  }
+app.get('/orders', (req, res) => {
+  res.sendFile(path.join(__dirname, 'apps', 'admin-dashboard', 'demo.html'));
+});
 
-  if (pathname.startsWith('/cart')) {
-    serveStaticFile(path.join(__dirname, 'apps', 'customer-menu', 'demo.html'), res);
-    return;
-  }
+app.get('/qr', (req, res) => {
+  res.sendFile(path.join(__dirname, 'apps', 'admin-dashboard', 'demo.html'));
+});
 
-  if (pathname.startsWith('/order-status/')) {
-    serveStaticFile(path.join(__dirname, 'apps', 'customer-menu', 'demo.html'), res);
-    return;
-  }
+app.get('/food-analyzer', (req, res) => {
+  res.sendFile(path.join(__dirname, 'apps', 'food-analyzer', 'index.html'));
+});
 
-  if (pathname.startsWith('/dashboard') || pathname.startsWith('/login') || 
-      pathname.startsWith('/dishes') || pathname.startsWith('/categories') || 
-      pathname.startsWith('/orders') || pathname.startsWith('/qr')) {
-    serveStaticFile(path.join(__dirname, 'apps', 'admin-dashboard', 'demo.html'), res);
-    return;
-  }
+app.get('/ar-demo', (req, res) => {
+  res.sendFile(path.join(__dirname, 'apps', 'customer-menu', 'ar-demo.html'));
+});
 
-  if (pathname.startsWith('/food-analyzer') || pathname.startsWith('/analyze')) {
-    serveStaticFile(path.join(__dirname, 'apps', 'food-analyzer', 'index.html'), res);
-    return;
-  }
+app.use(express.static(__dirname));
 
-  if (pathname.startsWith('/ar-demo')) {
-    serveStaticFile(path.join(__dirname, 'apps', 'customer-menu', 'ar-demo.html'), res);
-    return;
-  }
-
-  // Serve static assets
-  const filePath = path.join(__dirname, pathname.replace(/^\//, ''));
-  if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-    serveStaticFile(filePath, res);
-    return;
-  }
-
-  res.writeHead(404, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ error: 'Not found', path: pathname }));
+// 404
+app.use((req, res) => {
+  res.status(404).json({ error: 'Not found', path: req.path });
 });
 
 const PORT = process.env.PORT || 8080;
-const HOST = process.env.RENDER_EXTERNAL_URL || ('http://localhost:' + PORT);
-server.listen(PORT, '0.0.0.0', () => {
+app.listen(PORT, '0.0.0.0', () => {
   console.log('🍽️ ═══════════════════════════════════════');
   console.log('🍽️    تجلبري - Server Running');
   console.log('🍽️ ═══════════════════════════════════════');
   console.log('');
   console.log('📍 URLs:');
-  console.log('  🏠 Landing:     ' + HOST);
-  console.log('  📱 Menu:        ' + HOST + '/menu/' + REST_ID);
-  console.log('  🖥️  Dashboard:   ' + HOST + '/login');
-  console.log('  🥽 AR Demo:      ' + HOST + '/ar-poc/index.html');
-  console.log('  🤖 AI Analyzer: ' + HOST + '/food-analyzer');
-  console.log('  📊 API Health:  ' + HOST + '/health');
+  console.log('  🏠 Landing:     http://localhost:' + PORT);
+  console.log('  📱 Menu:        http://localhost:' + PORT + '/menu/' + REST_ID);
+  console.log('  🖥️  Dashboard:   http://localhost:' + PORT + '/login');
+  console.log('  🤖 AI Analyzer: http://localhost:' + PORT + '/food-analyzer');
+  console.log('  📊 API Health:  http://localhost:' + PORT + '/health');
   console.log('');
   console.log('🔑 Demo Login:');
   console.log('  Email:    demo@tajlbari.com');
