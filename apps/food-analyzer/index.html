@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>تجلبري - AI تحليل الطعام</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.0.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.0/dist/coco-ssd.min.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #000; color: white; overflow: hidden; }
+    
+    #video { position: fixed; top: 0; left: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; }
+    #canvas { position: fixed; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+    
+    #header { position: fixed; top: 0; left: 0; right: 0; padding: 16px 20px; background: rgba(0,0,0,0.7); z-index: 10; display: flex; justify-content: space-between; align-items: center; backdrop-filter: blur(10px); }
+    #header h1 { font-size: 18px; font-weight: 800; }
+    #header .back { color: white; text-decoration: none; font-size: 24px; padding: 8px; }
+    
+    #loading { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: rgba(0,0,0,0.9); padding: 40px; border-radius: 24px; text-align: center; z-index: 20; }
+    #loading .spinner { width: 60px; height: 60px; border: 4px solid #333; border-top-color: #FF6B35; border-radius: 50%; animation: spin 1s linear infinite; margin: 0 auto 20px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading .note { font-size: 13px; color: #999; margin-top: 12px; }
+    
+    #results { position: fixed; top: 70px; right: 20px; background: rgba(0,0,0,0.85); padding: 24px; border-radius: 24px; max-width: 340px; max-height: 60vh; overflow-y: auto; z-index: 15; display: none; backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.1); }
+    #results h3 { color: #FF6B35; margin-bottom: 20px; font-size: 18px; font-weight: 800; }
+    
+    .result-item { margin-bottom: 20px; padding-bottom: 20px; border-bottom: 1px solid rgba(255,255,255,0.1); }
+    .result-item:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+    .result-header { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+    .result-emoji { font-size: 32px; }
+    .result-title { font-weight: 800; font-size: 18px; }
+    .result-score { font-size: 13px; color: #FF6B35; margin-bottom: 10px; }
+    .ingredient-list { list-style: none; padding: 0; }
+    .ingredient-list li { padding: 6px 0; color: #ddd; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+    .ingredient-list li::before { content: "•"; color: #FF6B35; font-size: 20px; }
+    
+    #ui { position: fixed; bottom: 0; left: 0; right: 0; padding: 20px; background: linear-gradient(to top, rgba(0,0,0,0.9), transparent); z-index: 10; }
+    .btn { padding: 18px 40px; background: #FF6B35; color: white; border: none; border-radius: 30px; font-size: 18px; font-weight: 700; cursor: pointer; width: 100%; transition: all 0.2s; }
+    .btn:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(255,107,53,0.4); }
+    .btn:disabled { opacity: 0.5; transform: none; }
+    .btn-secondary { background: rgba(255,255,255,0.15); margin-top: 12px; font-size: 15px; padding: 14px; }
+    
+    .file-input { display: none; }
+    
+    .tooltip { position: fixed; background: rgba(255,107,53,0.9); color: white; padding: 8px 16px; border-radius: 12px; font-size: 13px; font-weight: 700; pointer-events: none; z-index: 20; display: none; }
+    
+    @media (max-width: 640px) {
+      #results { left: 10px; right: 10px; top: 70px; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="canvas"></canvas>
+  
+  <div id="header">
+    <a href="/" class="back">→</a>
+    <h1>🍽️ AI تحليل الطعام</h1>
+    <div></div>
+  </div>
+  
+  <div id="loading">
+    <div class="spinner"></div>
+    <div style="font-size: 18px; font-weight: 700;">جاري تحميل نموذج الـ AI</div>
+    <div class="note">قد يستغرق 15-30 ثانية (يحمّل مرة واحدة)</div>
+  </div>
+  
+  <div id="results">
+    <h3>🔍 المكونات المكتشفة</h3>
+    <div id="results-content"></div>
+  </div>
+  
+  <div id="ui">
+    <input type="file" id="file-input" class="file-input" accept="image/*">
+    <button class="btn" id="analyze-btn" onclick="analyze()" disabled>📸 تحليل الصورة</button>
+    <label for="file-input" class="btn btn-secondary">📁 أو ارفع صورة</label>
+  </div>
+
+  <script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const loading = document.getElementById('loading');
+    const resultsPanel = document.getElementById('results');
+    const resultsContent = document.getElementById('results-content');
+    const analyzeBtn = document.getElementById('analyze-btn');
+    const fileInput = document.getElementById('file-input');
+    
+    let model = null;
+    let isAnalyzing = false;
+    
+    // قاعدة بيانات المكونات
+    const FOOD_DB = {
+      'pizza': { 
+        emoji: '🍕', name: 'بيتزا', 
+        ingredients: ['عجينة طحين', 'صلصة طماطم', 'جبنة موزاريلا', 'بيبروني لحم', 'ريحان طازج'] 
+      },
+      'sandwich': { 
+        emoji: '🥪', name: 'ساندوتش', 
+        ingredients: ['خبز بريوش', 'لحم مشوي', 'خس', 'طماطم', 'مايونيز', 'جبنة شيدر'] 
+      },
+      'cake': { 
+        emoji: '🍰', name: 'كيك', 
+        ingredients: ['دقيق', 'سكر', 'بيض', 'زبدة', 'فانيليا', 'كريمة'] 
+      },
+      'donut': { 
+        emoji: '🍩', name: 'دونات', 
+        ingredients: ['دقيق', 'سكر', 'خميرة', 'زبدة', 'شوكولاتة', 'سكر بودرة'] 
+      },
+      'hot dog': { 
+        emoji: '🌭', name: 'هوت دوغ', 
+        ingredients: ['خبز', 'سجق لحم', 'كاتشب', 'خردل', 'بصل', 'مخلل'] 
+      },
+      'apple': { 
+        emoji: '🍎', name: 'تفاح', 
+        ingredients: ['تفاح طازج', 'سكر طبيعي', 'ألياف', 'فيتامين C', 'مضادات أكسدة'] 
+      },
+      'orange': { 
+        emoji: '🍊', name: 'برتقال', 
+        ingredients: ['برتقال', 'فيتامين C', 'ألياف', 'فولات', 'بوتاسيوم'] 
+      },
+      'banana': { 
+        emoji: '🍌', name: 'موز', 
+        ingredients: ['موز', 'بوتاسيوم', 'سكر طبيعي', 'فيتامين B6', 'ألياف'] 
+      },
+      'broccoli': { 
+        emoji: '🥦', name: 'بروكلي', 
+        ingredients: ['بروكلي', 'فيتامين K', 'ألياف', 'فيتامين C', 'كالسيوم'] 
+      },
+      'carrot': { 
+        emoji: '🥕', name: 'جزر', 
+        ingredients: ['جزر', 'بيتا كاروتين', 'فيتامين A', 'ألياف', 'مضادات أكسدة'] 
+      },
+      'bowl': { 
+        emoji: '🥗', name: 'سلطة', 
+        ingredients: ['خس', 'طماطم', 'خيار', 'زيت زيتون', 'ليمون', 'سُمّاق'] 
+      },
+    };
+
+    async function init() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      
+      // تشغيل الكاميرا
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ 
+          video: { 
+            facingMode: 'environment',
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          } 
+        });
+        video.srcObject = stream;
+      } catch (e) {
+        console.log('Camera error:', e);
+      }
+      
+      // تحميل نموذج الـ AI
+      try {
+        model = await cocoSsd.load();
+        loading.style.display = 'none';
+        analyzeBtn.disabled = false;
+      } catch (e) {
+        console.error('Model error:', e);
+        loading.innerHTML = '<div style="color:#ff6666;">❌ خطأ في تحميل الـ AI<br><small>تحقق من الاتصال بالإنترنت</small></div>';
+      }
+    }
+    
+    async function analyze() {
+      if (isAnalyzing || !model) return;
+      isAnalyzing = true;
+      analyzeBtn.disabled = true;
+      analyzeBtn.textContent = '⏳ جاري التحليل...';
+      
+      // التقاط الإطار
+      canvas.width = video.videoWidth || window.innerWidth;
+      canvas.height = video.videoHeight || window.innerHeight;
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      
+      // تحليل بالـ AI
+      const predictions = await model.detect(video);
+      
+      // رسم النتائج على الصورة
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const results = [];
+      
+      predictions.forEach(p => {
+        const [x, y, w, h] = p.bbox;
+        const score = Math.round(p.score * 100);
+        const food = FOOD_DB[p.class];
+        
+        // رسم المربع حول الطبق
+        ctx.strokeStyle = '#FF6B35';
+        ctx.lineWidth = 5;
+        ctx.strokeRect(x, y, w, h);
+        
+        // خلفية الـ label
+        const label = food ? `${food.emoji} ${food.name} (${score}%)` : `${p.class} (${score}%)`;
+        ctx.font = 'bold 18px "Segoe UI", sans-serif';
+        const labelWidth = ctx.measureText(label).width + 24;
+        const labelHeight = 44;
+        
+        ctx.fillStyle = 'rgba(255, 107, 53, 0.95)';
+        ctx.beginPath();
+        ctx.roundRect(x, y - labelHeight, labelWidth, labelHeight, 12);
+        ctx.fill();
+        
+        // نص الـ label
+        ctx.fillStyle = 'white';
+        ctx.fillText(label, x + 12, y - 14);
+        
+        // إضافة خط صغير يربط الـ label بالمربع
+        ctx.strokeStyle = '#FF6B35';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x + 10, y);
+        ctx.lineTo(x + 10, y - labelHeight);
+        ctx.stroke();
+        
+        // إضافة للنتائج
+        if (food) {
+          results.push({
+            ...food,
+            confidence: score,
+            bbox: p.bbox
+          });
+        }
+      });
+      
+      // عرض لوحة النتائج
+      if (results.length > 0) {
+        resultsPanel.style.display = 'block';
+        resultsContent.innerHTML = results.map(r => `
+          <div class="result-item">
+            <div class="result-header">
+              <span class="result-emoji">${r.emoji}</span>
+              <div>
+                <div class="result-title">${r.name}</div>
+                <div class="result-score">دقة التعرف: ${r.confidence}%</div>
+              </div>
+            </div>
+            <ul class="ingredient-list">
+              ${r.ingredients.map(i => `<li>${i}</li>`).join('')}
+            </ul>
+          </div>
+        `).join('');
+      } else {
+        resultsPanel.style.display = 'block';
+        resultsContent.innerHTML = `
+          <div style="color:#999; text-align:center; padding:20px 0;">
+            <div style="font-size:40px; margin-bottom:12px;">🔍</div>
+            <div>لم يتم التعرف على طعام في الصورة</div>
+            <div style="font-size:13px; margin-top:8px;">جرب أن تقترب أكثر أو تغير الإضاءة</div>
+          </div>
+        `;
+      }
+      
+      isAnalyzing = false;
+      analyzeBtn.disabled = false;
+      analyzeBtn.textContent = '📸 تحليل مرة أخرى';
+    }
+    
+    // رفع صورة من الجهاز
+    fileInput.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      
+      const img = new Image();
+      img.onload = async () => {
+        canvas.width = img.width;
+        canvas.height = img.height;
+        ctx.drawImage(img, 0, 0);
+        
+        if (!model) {
+          alert('الـ AI لم يحمل بعد، انتظر قليلاً...');
+          return;
+        }
+        
+        isAnalyzing = true;
+        analyzeBtn.disabled = true;
+        analyzeBtn.textContent = '⏳ جاري التحليل...';
+        
+        // تحليل الصورة
+        const tempCanvas = document.createElement('canvas');
+        tempCanvas.width = img.width;
+        tempCanvas.height = img.height;
+        tempCanvas.getContext('2d').drawImage(img, 0, 0);
+        
+        const predictions = await model.detect(tempCanvas);
+        
+        // رسم النتائج
+        const results = [];
+        predictions.forEach(p => {
+          const [x, y, w, h] = p.bbox;
+          const score = Math.round(p.score * 100);
+          const food = FOOD_DB[p.class];
+          
+          ctx.strokeStyle = '#FF6B35';
+          ctx.lineWidth = 5;
+          ctx.strokeRect(x, y, w, h);
+          
+          const label = food ? `${food.emoji} ${food.name} (${score}%)` : `${p.class} (${score}%)`;
+          ctx.font = 'bold 18px "Segoe UI", sans-serif';
+          const labelWidth = ctx.measureText(label).width + 24;
+          const labelHeight = 44;
+          
+          ctx.fillStyle = 'rgba(255, 107, 53, 0.95)';
+          ctx.beginPath();
+          ctx.roundRect(x, y - labelHeight, labelWidth, labelHeight, 12);
+          ctx.fill();
+          
+          ctx.fillStyle = 'white';
+          ctx.fillText(label, x + 12, y - 14);
+          
+          if (food) {
+            results.push({ ...food, confidence: score });
+          }
+        });
+        
+        if (results.length > 0) {
+          resultsPanel.style.display = 'block';
+          resultsContent.innerHTML = results.map(r => `
+            <div class="result-item">
+              <div class="result-header">
+                <span class="result-emoji">${r.emoji}</span>
+                <div>
+                  <div class="result-title">${r.name}</div>
+                  <div class="result-score">دقة التعرف: ${r.confidence}%</div>
+                </div>
+              </div>
+              <ul class="ingredient-list">
+                ${r.ingredients.map(i => `<li>${i}</li>`).join('')}
+              </ul>
+            </div>
+          `).join('');
+        } else {
+          resultsPanel.style.display = 'block';
+          resultsContent.innerHTML = `
+            <div style="color:#999; text-align:center; padding:20px 0;">
+              <div style="font-size:40px; margin-bottom:12px;">🔍</div>
+              <div>لم يتم التعرف على طعام في الصورة</div>
+            </div>
+          `;
+        }
+        
+        isAnalyzing = false;
+        analyzeBtn.disabled = false;
+        analyzeBtn.textContent = '📸 تحليل مرة أخرى';
+      };
+      img.src = URL.createObjectURL(file);
+    });
+    
+    window.addEventListener('resize', () => {
+      if (!isAnalyzing) {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+    });
+    
+    init();
+  </script>
+</body>
+</html>

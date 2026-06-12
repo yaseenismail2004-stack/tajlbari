@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>تجلبري - منيو AR ذكي للمطاعم</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      background: #FDF8F5;
+      color: #2B2D42;
+      line-height: 1.6;
+    }
+    .container { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+    
+    /* Hero */
+    .hero {
+      background: linear-gradient(135deg, #FF6B35 0%, #F7C59F 100%);
+      padding: 100px 0 80px;
+      text-align: center;
+      color: white;
+    }
+    .hero h1 { font-size: 3.5rem; margin-bottom: 20px; }
+    .hero p { font-size: 1.3rem; opacity: 0.95; max-width: 600px; margin: 0 auto 30px; }
+    .hero .emoji { font-size: 5rem; margin-bottom: 20px; }
+    .cta-btn {
+      display: inline-block;
+      background: white; color: #FF6B35;
+      padding: 16px 40px; border-radius: 50px;
+      font-weight: bold; font-size: 1.1rem;
+      text-decoration: none; transition: transform 0.3s;
+    }
+    .cta-btn:hover { transform: translateY(-3px); }
+    
+    /* Features */
+    .features { padding: 80px 0; }
+    .features h2 { text-align: center; font-size: 2.5rem; margin-bottom: 60px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 40px; }
+    .feature-card {
+      background: white; padding: 40px; border-radius: 24px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.05); text-align: center;
+    }
+    .feature-card .icon { font-size: 3rem; margin-bottom: 20px; }
+    .feature-card h3 { font-size: 1.5rem; margin-bottom: 15px; }
+    .feature-card p { color: #666; }
+    
+    /* How it works */
+    .how-it-works { padding: 80px 0; background: white; }
+    .how-it-works h2 { text-align: center; font-size: 2.5rem; margin-bottom: 60px; }
+    .steps { display: flex; justify-content: center; gap: 40px; flex-wrap: wrap; }
+    .step { text-align: center; max-width: 250px; }
+    .step .number {
+      width: 60px; height: 60px; background: #FF6B35; color: white;
+      border-radius: 50%; display: flex; align-items: center;
+      justify-content: center; font-size: 1.5rem; font-weight: bold;
+      margin: 0 auto 20px;
+    }
+    .step h3 { font-size: 1.2rem; margin-bottom: 10px; }
+    .step p { color: #666; font-size: 0.95rem; }
+    
+    /* Demo */
+    .demo { padding: 80px 0; text-align: center; }
+    .demo h2 { font-size: 2.5rem; margin-bottom: 30px; }
+    .demo-box {
+      background: white; border-radius: 24px; padding: 40px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.05); max-width: 500px; margin: 0 auto;
+    }
+    .demo-links { display: flex; flex-direction: column; gap: 15px; margin-top: 30px; }
+    .demo-link {
+      display: block; padding: 16px; border-radius: 16px;
+      text-decoration: none; font-weight: bold; transition: transform 0.3s;
+    }
+    .demo-link:hover { transform: translateX(-5px); }
+    .demo-link.primary { background: #FF6B35; color: white; }
+    .demo-link.secondary { background: #2B2D42; color: white; }
+    .demo-link.tertiary { background: #F7C59F; color: #2B2D42; }
+    
+    /* Footer */
+    footer { padding: 40px 0; text-align: center; color: #999; border-top: 1px solid #eee; }
+    
+    @media (max-width: 768px) {
+      .hero h1 { font-size: 2.2rem; }
+      .hero p { font-size: 1rem; }
+      .steps { flex-direction: column; align-items: center; }
+    }
+  </style>
+</head>
+<body>
+  <!-- Hero -->
+  <section class="hero">
+    <div class="container">
+      <div class="emoji">🍽️</div>
+      <h1>تجلبري</h1>
+      <p>منيو ذكي بتقنية AR للمطاعم. زبونك يشوف الطبق على طاولته قبل ما يطلب!</p>
+      <a href="#demo" class="cta-btn">جرب النموذج الأولي 🚀</a>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section class="features">
+    <div class="container">
+      <h2>لماذا تجلبري؟</h2>
+      <div class="grid">
+        <div class="feature-card">
+          <div class="icon">📱</div>
+          <h3>منيو رقمي</h3>
+          <p>زبونك يفتح المنيو باسحاب QR Code بدون تحميل تطبيق. يشتغل على أي جوال.</p>
+        </div>
+        <div class="feature-card">
+          <div class="icon">🥽</div>
+          <h3>تجربة AR</h3>
+          <p>يشوف الطبق بـ 3D على طاولته بالحجم الحقيقي. يدوره ويكبره قبل الطلب!</p>
+        </div>
+        <div class="feature-card">
+          <div class="icon">⚡</div>
+          <h3>طلب فوري</h3>
+          <p>الطلب يروح للمطبخ مباشرة. تتبع حالة الطلب لحظة بلحظة.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- How it works -->
+  <section class="how-it-works">
+    <div class="container">
+      <h2>كيف يشتغل؟</h2>
+      <div class="steps">
+        <div class="step">
+          <div class="number">1</div>
+          <h3>يكعد الزبون</h3>
+          <p>يجلس على الطاولة ويشوف QR Code على حامل صغير</p>
+        </div>
+        <div class="step">
+          <div class="number">2</div>
+          <h3>يسحب الباركود</h3>
+          <p>يفتح الكاميرا ويسحب QR Code يفتح المنيو الرقمي</p>
+        </div>
+        <div class="step">
+          <div class="number">3</div>
+          <h3>يجرب AR</h3>
+          <p>يضغط "شوف الطبق على طاولتك" ويشوف النموذج 3D!</p>
+        </div>
+        <div class="step">
+          <div class="number">4</div>
+          <h3>يطلب</h3>
+          <p>يضيف للسلة ويرسل الطلب. المطبخ يستلم فوراً!</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Demo -->
+  <section class="demo" id="demo">
+    <div class="container">
+      <h2>🚀 النموذج الأولي</h2>
+      <p style="color: #666; margin-bottom: 30px;">جرب تجلبري الآن على جهازك</p>
+      <div class="demo-box">
+        <div class="emoji" style="font-size: 3rem; margin-bottom: 20px;">🍕</div>
+        <h3>مطعم التجربة</h3>
+        <p style="color: #666; margin: 15px 0;">مطعم تجريبي بـ 4 أطباق وـ 3 طاولات</p>
+        <div class="demo-links">
+          <a href="/menu/" class="demo-link primary">
+            📱 فتح المنيو (على الجوال)
+          </a>
+          <a href="/login" class="demo-link secondary">
+            🖥️ لوحة تحكم المطعم
+          </a>
+          <a href="/ar-poc/index.html" class="demo-link tertiary">
+            🥽 تجربة AR مستقلة
+          </a>
+          <a href="/food-analyzer" class="demo-link" style="background: #2B2D42; color: white;">
+            🤖 AI تحليل الطعام (كاميرا)
+          </a>
+        </div>
+        <div style="margin-top: 30px; padding: 15px; background: #f8f8f8; border-radius: 12px; font-size: 0.9rem;">
+          <strong>تسجيل الدخول:</strong><br>
+          Email: demo@tajlbari.com<br>
+          Password: password123
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer>
+    <div class="container">
+      <p>🍽️ تجلبري - 2024. صنع بـ ❤️ في السعودية</p>
+    </div>
+  </footer>
+</body>
+</html>

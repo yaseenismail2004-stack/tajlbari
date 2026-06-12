@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>تجلبري - AR تجربة</title>
+  <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+  <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Segoe UI', sans-serif; overflow: hidden; background: #000; }
+    #ui-overlay {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+      padding: 20px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.7), transparent);
+      pointer-events: none;
+    }
+    #ui-overlay .header {
+      display: flex; justify-content: space-between; align-items: center;
+      color: white;
+    }
+    #ui-overlay h1 { font-size: 18px; font-weight: bold; }
+    #ui-overlay .badge {
+      background: #FF6B35; padding: 4px 12px; border-radius: 20px;
+      font-size: 12px; font-weight: bold;
+    }
+    #bottom-bar {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 100;
+      padding: 20px;
+      background: linear-gradient(to top, rgba(0,0,0,0.8), transparent);
+      pointer-events: none;
+    }
+    #bottom-bar .actions {
+      display: flex; gap: 12px; pointer-events: auto;
+    }
+    .btn {
+      flex: 1; padding: 16px; border-radius: 16px; border: none;
+      font-weight: bold; font-size: 16px; cursor: pointer;
+      text-align: center; text-decoration: none; display: flex;
+      align-items: center; justify-content: center; gap: 8px;
+    }
+    .btn-primary { background: #FF6B35; color: white; }
+    .btn-secondary { background: rgba(255,255,255,0.2); color: white; backdrop-filter: blur(10px); }
+    #info-card {
+      position: fixed; bottom: 100px; left: 20px; right: 20px; z-index: 100;
+      background: rgba(255,255,255,0.95); backdrop-filter: blur(10px);
+      border-radius: 20px; padding: 16px; pointer-events: auto;
+      display: none;
+    }
+    #info-card.show { display: block; }
+    #info-card h3 { font-size: 18px; color: #2B2D42; margin-bottom: 4px; }
+    #info-card p { font-size: 14px; color: #666; }
+    #info-card .price { font-size: 20px; color: #FF6B35; font-weight: bold; margin-top: 8px; }
+    #scanning-msg {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      color: white; font-size: 18px; text-align: center; z-index: 50;
+      background: rgba(0,0,0,0.6); padding: 20px 40px; border-radius: 20px;
+    }
+  </style>
+</head>
+<body>
+  <!-- AR Scene -->
+  <a-scene
+    embedded
+    arjs="sourceType: webcam; debugUIEnabled: false; detectionMode: mono_and_matrix; matrixCodeType: 3x3;"
+    vr-mode-ui="enabled: false"
+  >
+    <!-- Hiro Marker (default AR.js marker) -->
+    <a-marker preset="hiro">
+      <!-- Pizza 3D Model (using primitive shapes for MVP) -->
+      <a-entity id="dish-model" position="0 0.1 0" scale="0.5 0.5 0.5">
+        <!-- Plate -->
+        <a-cylinder position="0 0 0" radius="1.2" height="0.05" color="#FFFFFF" shadow="cast: true"></a-cylinder>
+        <!-- Pizza Base -->
+        <a-cylinder position="0 0.05 0" radius="1" height="0.1" color="#F4D03F" shadow="cast: true"></a-cylinder>
+        <!-- Crust -->
+        <a-torus position="0 0.08 0" radius="1" radius-tubular="0.08" color="#D35400" rotation="90 0 0"></a-torus>
+        <!-- Pepperoni 1 -->
+        <a-cylinder position="0.3 0.12 0.3" radius="0.15" height="0.02" color="#C0392B"></a-cylinder>
+        <!-- Pepperoni 2 -->
+        <a-cylinder position="-0.4 0.12 -0.2" radius="0.15" height="0.02" color="#C0392B"></a-cylinder>
+        <!-- Pepperoni 3 -->
+        <a-cylinder position="0.2 0.12 -0.4" radius="0.15" height="0.02" color="#C0392B"></a-cylinder>
+        <!-- Pepperoni 4 -->
+        <a-cylinder position="-0.3 0.12 0.4" radius="0.15" height="0.02" color="#C0392B"></a-cylinder>
+        <!-- Cheese bubbles -->
+        <a-sphere position="0.5 0.15 0.1" radius="0.08" color="#F7DC6F"></a-sphere>
+        <a-sphere position="-0.2 0.15 0.5" radius="0.06" color="#F7DC6F"></a-sphere>
+        <!-- Basil leaf -->
+        <a-plane position="0 0.16 0" width="0.2" height="0.2" color="#27AE60" rotation="-90 45 0"></a-plane>
+      </a-entity>
+
+      <!-- Animation -->
+      <a-animation
+        attribute="rotation"
+        from="0 0 0"
+        to="0 360 0"
+        dur="10000"
+        repeat="indefinite"
+        easing="linear"
+      ></a-animation>
+    </a-marker>
+
+    <!-- Camera -->
+    <a-entity camera></a-entity>
+  </a-scene>
+
+  <!-- UI Overlay -->
+  <div id="ui-overlay">
+    <div class="header">
+      <h1>🍕 بيتزا بيبروني</h1>
+      <span class="badge">AR</span>
+    </div>
+  </div>
+
+  <div id="scanning-msg">
+    📷 وجه الكاميرا نحو الـ Marker<br>
+    <small style="opacity: 0.7;">(اطبع أو افتح صورة Hiro Marker على شاشة ثانية)</small>
+  </div>
+
+  <div id="info-card">
+    <h3>بيتزا بيبروني</h3>
+    <p>عجينة طازجة، صلصة مارينارا، جبنة موزاريلا، بيبروني إيطالي</p>
+    <div class="price">49 ريال</div>
+  </div>
+
+  <div id="bottom-bar">
+    <div class="actions">
+      <button class="btn btn-secondary" onclick="toggleInfo()">ℹ️ التفاصيل</button>
+      <a href="#" class="btn btn-primary" onclick="alert('تمت الإضافة للسلة!')">🛒 أضف للطلب</a>
+    </div>
+  </div>
+
+  <script>
+    // Detect when marker is found
+    const marker = document.querySelector('a-marker');
+    const scanningMsg = document.getElementById('scanning-msg');
+    const infoCard = document.getElementById('info-card');
+
+    marker.addEventListener('markerFound', () => {
+      scanningMsg.style.display = 'none';
+      infoCard.classList.add('show');
+    });
+
+    marker.addEventListener('markerLost', () => {
+      scanningMsg.style.display = 'block';
+      infoCard.classList.remove('show');
+    });
+
+    function toggleInfo() {
+      infoCard.classList.toggle('show');
+    }
+
+    // Hide scanning message after 5 seconds if no marker
+    setTimeout(() => {
+      if (scanningMsg.style.display !== 'none') {
+        scanningMsg.innerHTML = `
+          📷 لا يوجد Marker؟<br>
+          <small style="opacity: 0.7;">جرب النموذج التفاعلي أدناه</small>
+        `;
+      }
+    }, 5000);
+  </script>
+</body>
+</html>

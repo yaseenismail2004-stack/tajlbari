@@ -1,0 +1,157 @@
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  passwordHash  String    @map("password_hash")
+  role          UserRole  @default(RESTAURANT_OWNER)
+  name          String?
+  phone         String?
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  restaurantId  String?   @map("restaurant_id")
+  restaurant    Restaurant? @relation(fields: [restaurantId], references: [id])
+
+  @@map("users")
+}
+
+model Restaurant {
+  id              String           @id @default(uuid())
+  name            String
+  logoUrl         String?          @map("logo_url")
+  brandColors     Json?            @map("brand_colors")
+  description     String?
+  address         String?
+  phone           String?
+  subscriptionPlan SubscriptionPlan @default(BASIC) @map("subscription_plan")
+  status          RestaurantStatus @default(TRIAL)
+  trialEndsAt     DateTime?        @map("trial_ends_at")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+
+  users       User[]
+  categories  Category[]
+  dishes      Dish[]
+  tables      Table[]
+  orders      Order[]
+
+  @@map("restaurants")
+}
+
+model Category {
+  id          String   @id @default(uuid())
+  name        String
+  sortOrder   Int      @default(0) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  restaurantId String   @map("restaurant_id")
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  dishes       Dish[]
+
+  @@map("categories")
+}
+
+model Dish {
+  id           String   @id @default(uuid())
+  name         String
+  description  String?
+  price        Decimal  @db.Decimal(10, 2)
+  size         String?
+  calories     Int?
+  ingredients  String[]
+  images       String[]
+  model3dUrl   String?  @map("model_3d_url")
+  arEnabled    Boolean  @default(false) @map("ar_enabled")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  restaurantId String   @map("restaurant_id")
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  categoryId   String   @map("category_id")
+  category     Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  orderItems   OrderItem[]
+
+  @@map("dishes")
+}
+
+model Table {
+  id          String   @id @default(uuid())
+  tableNumber String   @map("table_number")
+  qrCodeUrl   String?  @map("qr_code_url")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  restaurantId String   @map("restaurant_id")
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  orders       Order[]
+
+  @@map("tables")
+}
+
+model Order {
+  id         String      @id @default(uuid())
+  status     OrderStatus @default(PENDING)
+  totalAmount Decimal    @db.Decimal(10, 2) @map("total_amount")
+  notes      String?
+  createdAt  DateTime    @default(now()) @map("created_at")
+  updatedAt  DateTime    @updatedAt @map("updated_at")
+
+  tableId      String     @map("table_id")
+  table        Table      @relation(fields: [tableId], references: [id])
+  restaurantId String     @map("restaurant_id")
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  items        OrderItem[]
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id       String @id @default(uuid())
+  quantity Int    @default(1)
+  price    Decimal @db.Decimal(10, 2)
+  notes    String?
+
+  orderId String @map("order_id")
+  order   Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  dishId  String @map("dish_id")
+  dish    Dish   @relation(fields: [dishId], references: [id])
+
+  @@map("order_items")
+}
+
+enum UserRole {
+  ADMIN
+  RESTAURANT_OWNER
+  STAFF
+}
+
+enum SubscriptionPlan {
+  BASIC
+  PREMIUM
+  ENTERPRISE
+}
+
+enum RestaurantStatus {
+  ACTIVE
+  TRIAL
+  SUSPENDED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  SERVED
+  CANCELLED
+}

@@ -1,0 +1,8 @@
+{
+  "name": "@tajlbari/landing-page",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "npx serve . -p 8080",
+    "build": "echo 'Static HTML - no build needed'"
+  }
+}

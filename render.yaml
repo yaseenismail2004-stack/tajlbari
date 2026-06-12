@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: tajlbari
+    runtime: node
+    buildCommand: "echo 'No build needed'"
+    startCommand: "node test-server.js"
+    plan: free
+    envVars:
+      - key: NODE_ENV
+        value: production
+    autoDeploy: true

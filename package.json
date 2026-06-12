@@ -1,0 +1,17 @@
+{
+  "name": "tajlbari",
+  "version": "1.0.0",
+  "description": "Tajlbari - AR Smart Menu for Restaurants",
+  "main": "test-server.js",
+  "scripts": {
+    "start": "node test-server.js",
+    "dev": "node test-server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {},
+  "keywords": ["restaurant", "menu", "ar", "food", "qr-code"],
+  "author": "Tajlbari Team",
+  "license": "MIT"
+}
